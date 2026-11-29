@@ -3,6 +3,94 @@
 
   let clockInterval = null;
   let scrollAbort = null;
+  let keyAbort = null;
+  let ytPollTimeout = null;
+  let glitchTimeout = null;
+  let isHacked = false;
+  let activePlayer = null;
+
+  const pageCache = new Map();
+
+  function fetchPageHtml(url) {
+    if (pageCache.has(url)) return pageCache.get(url);
+
+    const promise = fetch(url, { cache: "no-cache" })
+      .then((res) => {
+        if (!res.ok) throw new Error("fetch failed");
+        return res.text();
+      })
+      .catch((err) => {
+        pageCache.delete(url);
+        throw err;
+      });
+
+    pageCache.set(url, promise);
+    return promise;
+  }
+
+  function prefetchPage(url) {
+    if (pageCache.has(url) || url === window.location.href) return;
+    fetchPageHtml(url).catch(() => {});
+  }
+
+  function stopGlitch(resetState = false) {
+    if (glitchTimeout) {
+      clearTimeout(glitchTimeout);
+      glitchTimeout = null;
+    }
+
+    if (resetState) {
+      isHacked = false;
+      const card = document.querySelector(".home__card");
+      if (card) card.classList.remove("is-hacked");
+    }
+
+    document
+      .querySelectorAll(".home__video-btn, .about__video-btn")
+      .forEach((btn) => {
+        btn.classList.remove("is-glitching");
+        if (btn.dataset.originalHtml) {
+          btn.innerHTML = btn.dataset.originalHtml;
+        }
+      });
+  }
+
+  function cleanupPage() {
+    stopGlitch(true);
+
+    if (ytPollTimeout) {
+      clearTimeout(ytPollTimeout);
+      ytPollTimeout = null;
+    }
+    if (clockInterval) {
+      clearInterval(clockInterval);
+      clockInterval = null;
+    }
+    if (scrollAbort) {
+      scrollAbort.abort();
+      scrollAbort = null;
+    }
+    if (keyAbort) {
+      keyAbort.abort();
+      keyAbort = null;
+    }
+    if (activePlayer && typeof activePlayer.destroy === "function") {
+      try {
+        activePlayer.destroy();
+      } catch (e) {}
+      activePlayer = null;
+    }
+  }
+
+  function ensureYouTubeAPI() {
+    if (typeof YT !== "undefined" && YT.Player) return true;
+    if (!document.querySelector('script[src*="youtube.com/iframe_api"]')) {
+      const tag = document.createElement("script");
+      tag.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(tag);
+    }
+    return false;
+  }
 
   function initClock() {
     const el = document.getElementById("minsk-time");
@@ -26,6 +114,13 @@
     clockInterval = setInterval(update, 10000);
   }
 
+  function setCardOpen(open) {
+    const card = document.querySelector(".home__card, .about__card");
+    if (!card) return;
+    card.classList.toggle("is-expanded", open);
+    card.classList.toggle("is-video-visible", open);
+  }
+
   function initScrollTrigger() {
     if (scrollAbort) scrollAbort.abort();
     scrollAbort = new AbortController();
@@ -34,78 +129,93 @@
     const card = document.querySelector(".home__card, .about__card");
     if (!card) return;
 
-    const STEP_1_DOWN = 30;
-    const STEP_2_DOWN = 200;
-    const STEP_2_UP = 160;
-    const STEP_1_UP = 20;
-
-    let isExpanded = false;
-    let isVideoVisible = false;
-    let ticking = false;
-
-    function onScroll() {
-      const y = window.scrollY || window.pageYOffset;
-
-      if (!isExpanded && y > STEP_1_DOWN) {
-        isExpanded = true;
-        card.classList.add("is-expanded");
-      } else if (isExpanded && y < STEP_1_UP) {
-        isExpanded = false;
-        card.classList.remove("is-expanded");
-      }
-
-      if (!isVideoVisible && y > STEP_2_DOWN) {
-        isVideoVisible = true;
-        card.classList.add("is-video-visible");
-      } else if (isVideoVisible && y < STEP_2_UP) {
-        isVideoVisible = false;
-        card.classList.remove("is-video-visible");
-      }
-
-      ticking = false;
-    }
+    const THRESHOLD = 15;
 
     window.addEventListener(
-      "scroll",
-      function () {
-        if (!ticking) {
-          window.requestAnimationFrame(onScroll);
-          ticking = true;
+      "wheel",
+      function (e) {
+        if (window.innerWidth <= 900) return;
+
+        if (e.deltaY > THRESHOLD) {
+          setCardOpen(true);
+        } else if (e.deltaY < -THRESHOLD && window.scrollY <= 0) {
+          setCardOpen(false);
         }
       },
       { passive: true, signal },
     );
 
-    onScroll();
-    // Обработчик для кнопки скролла вниз и для аватарки
     const scrollBtn = document.getElementById("scroll-hint-btn");
-    const avatarScrollBtn = document.getElementById("avatar-scroll-btn");
-
-    function scrollDown(e) {
-      e.preventDefault();
-      window.scrollBy({
-        top: window.innerHeight,
-        behavior: "smooth",
-      });
+    if (scrollBtn) {
+      scrollBtn.addEventListener(
+        "click",
+        function (e) {
+          e.preventDefault();
+          setCardOpen(true);
+        },
+        { signal },
+      );
     }
+  }
 
-    if (scrollBtn && !scrollBtn.dataset.listener) {
-      scrollBtn.dataset.listener = "1";
-      scrollBtn.addEventListener("click", scrollDown);
-    }
+  function initKeyboardNav() {
+    if (keyAbort) keyAbort.abort();
+    keyAbort = new AbortController();
 
-    if (avatarScrollBtn && !avatarScrollBtn.dataset.listener) {
-      avatarScrollBtn.dataset.listener = "1";
-      avatarScrollBtn.addEventListener("click", scrollDown);
-    }
+    document.addEventListener(
+      "keydown",
+      function (e) {
+        if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+        const tag = e.target && e.target.tagName;
+        if (
+          tag === "INPUT" ||
+          tag === "TEXTAREA" ||
+          tag === "SELECT" ||
+          (e.target && e.target.isContentEditable)
+        ) {
+          return;
+        }
+
+        const card = document.querySelector(".home__card, .about__card");
+        if (!card || !card.classList.contains("is-video-visible")) return;
+
+        if (e.key === "ArrowLeft") {
+          const prev =
+            document.getElementById("home-prev-video") ||
+            document.getElementById("prev-video");
+          if (prev) {
+            e.preventDefault();
+            prev.click();
+          }
+        } else if (e.key === "ArrowRight") {
+          const next =
+            document.getElementById("home-next-video") ||
+            document.getElementById("next-video");
+          if (next) {
+            e.preventDefault();
+            next.click();
+          }
+        } else if (e.code === "KeyR") {
+          const rand = document.getElementById("random-video");
+          if (rand) {
+            e.preventDefault();
+            rand.click();
+          }
+        }
+      },
+      { signal: keyAbort.signal },
+    );
   }
 
   function initYouTube() {
     const homeEl = document.getElementById("yt-player-home");
     const aboutEl = document.getElementById("yt-player");
 
-    if (typeof YT === "undefined" || !YT.Player) {
-      setTimeout(initYouTube, 100);
+    if (!homeEl && !aboutEl) return;
+
+    if (!ensureYouTubeAPI()) {
+      ytPollTimeout = setTimeout(initYouTube, 100);
       return;
     }
 
@@ -113,21 +223,14 @@
     if (homeEl && !homeEl.dataset.ytReady) {
       homeEl.dataset.ytReady = "1";
 
-      // 1. СПИСОК ДЛЯ ОБЫЧНОГО РЕЖИМА
       const normalVideos = ["Yb5ivvcTvRQ", "fBP4qVW-uw8"];
-
-      // 2
       const hackedVideos = ["oJxS-0YcllA", "m2o97OBOS44"];
-
       const validHackedVideos = hackedVideos.filter((id) => id.trim() !== "");
 
-      let isHacked = false;
       let normalIndex = 0;
       let hackedIndex = 0;
-      let glitchTimeout;
-      let homePlayer;
 
-      homePlayer = new YT.Player("yt-player-home", {
+      const homePlayer = new YT.Player("yt-player-home", {
         videoId: normalVideos[0],
         playerVars: { rel: 0, modestbranding: 1, playsinline: 1 },
         events: {
@@ -150,7 +253,7 @@
               newPrev.addEventListener("click", (e) => {
                 e.preventDefault();
                 if (isHacked) {
-                  if (validHackedVideos.length === 0) return;
+                  if (!validHackedVideos.length) return;
                   hackedIndex =
                     (hackedIndex - 1 + validHackedVideos.length) %
                     validHackedVideos.length;
@@ -166,7 +269,7 @@
               newNext.addEventListener("click", (e) => {
                 e.preventDefault();
                 if (isHacked) {
-                  if (validHackedVideos.length === 0) return;
+                  if (!validHackedVideos.length) return;
                   hackedIndex = (hackedIndex + 1) % validHackedVideos.length;
                   homePlayer.loadVideoById(validHackedVideos[hackedIndex]);
                 } else {
@@ -179,24 +282,15 @@
             if (avatar && !avatar.dataset.easterEgg) {
               avatar.dataset.easterEgg = "1";
 
-              function stopGlitch() {
-                clearTimeout(glitchTimeout);
-                const allBtns = document.querySelectorAll(
-                  ".home__video-btn, .about__video-btn",
-                );
-                allBtns.forEach((btn) => {
-                  if (btn.dataset.originalHtml) {
-                    btn.innerHTML = btn.dataset.originalHtml;
-                  }
-                });
-              }
-
               function runGlitch() {
                 if (!isHacked) return;
 
-                const allBtns = document.querySelectorAll(
-                  ".home__video-btn, .about__video-btn",
-                );
+                const btns = document.querySelectorAll(".home__video-btn");
+                if (!btns.length) {
+                  stopGlitch(true);
+                  return;
+                }
+
                 const chars = [
                   "#",
                   "$",
@@ -213,23 +307,28 @@
                   "|",
                 ];
 
-                allBtns.forEach((btn) => {
+                btns.forEach((btn) => {
                   if (!btn.dataset.originalHtml) {
                     btn.dataset.originalHtml = btn.innerHTML;
                   }
-                  btn.innerHTML = `<span style="font-family: monospace; font-size: 20px;">${chars[Math.floor(Math.random() * chars.length)]}</span>`;
+                  const ch = chars[Math.floor(Math.random() * chars.length)];
+                  btn.innerHTML = `<span style="font-family: monospace; font-size: 20px;">${ch}</span>`;
+                  btn.classList.add("is-glitching");
                 });
 
                 glitchTimeout = setTimeout(() => {
-                  allBtns.forEach((btn) => {
+                  btns.forEach((btn) => {
+                    btn.classList.remove("is-glitching");
                     if (btn.dataset.originalHtml) {
                       btn.innerHTML = btn.dataset.originalHtml;
                     }
                   });
 
                   if (isHacked) {
-                    const randomWait = 1000 + Math.random() * 3000;
-                    glitchTimeout = setTimeout(runGlitch, randomWait);
+                    glitchTimeout = setTimeout(
+                      runGlitch,
+                      1000 + Math.random() * 3000,
+                    );
                   }
                 }, 500);
               }
@@ -238,21 +337,20 @@
                 if (avatar.classList.contains("is-swapping")) return;
 
                 isHacked = !isHacked;
-                stopGlitch();
+                stopGlitch(false);
+
+                const card = document.querySelector(".home__card");
+                if (card) card.classList.toggle("is-hacked", isHacked);
 
                 avatar.classList.add("is-swapping");
-
                 setTimeout(() => {
                   avatar.src = isHacked
                     ? "images/Ava.png"
                     : "images/favicon.png";
-
-                  setTimeout(() => {
-                    avatar.classList.remove("is-swapping");
-                  }, 50);
+                  setTimeout(() => avatar.classList.remove("is-swapping"), 50);
                 }, 300);
-
                 if (isHacked) {
+                  setCardOpen(true);
                   if (validHackedVideos.length > 0) {
                     hackedIndex = 0;
                     homePlayer.loadVideoById(validHackedVideos[hackedIndex]);
@@ -265,8 +363,21 @@
               });
             }
           },
+          onStateChange: function (event) {
+            if (event.data === 0) {
+              if (isHacked && validHackedVideos.length) {
+                hackedIndex = (hackedIndex + 1) % validHackedVideos.length;
+                homePlayer.loadVideoById(validHackedVideos[hackedIndex]);
+              } else {
+                normalIndex = (normalIndex + 1) % normalVideos.length;
+                homePlayer.loadVideoById(normalVideos[normalIndex]);
+              }
+            }
+          },
         },
       });
+
+      activePlayer = homePlayer;
     }
 
     // --- СТРАНИЦА ABOUT ---
@@ -281,9 +392,8 @@
         "pogzLhe13FQ",
       ];
       let currentVideoIndex = 0;
-      let player;
 
-      player = new YT.Player("yt-player", {
+      const player = new YT.Player("yt-player", {
         videoId: videoIds[0],
         playerVars: { rel: 0, modestbranding: 1, playsinline: 1 },
         events: {
@@ -293,9 +403,7 @@
             const prevBtn = document.getElementById("prev-video");
             const randomBtn = document.getElementById("random-video");
             const nextBtn = document.getElementById("next-video");
-            const scrollBtn = document.getElementById("scroll-hint-btn");
 
-            // Обработчик для стрелочек и кнопки "?"
             if (prevBtn && nextBtn && randomBtn) {
               const newPrev = prevBtn.cloneNode(true);
               const newRandom = randomBtn.cloneNode(true);
@@ -327,19 +435,6 @@
                 }
               });
             }
-
-            // Обработчик для кнопки скролла вниз
-            if (scrollBtn && !scrollBtn.dataset.listener) {
-              scrollBtn.dataset.listener = "1";
-              scrollBtn.addEventListener("click", function (e) {
-                e.preventDefault();
-                // Прокручиваем в самый низ страницы (на 100vh, так как страница 240vh)
-                window.scrollTo({
-                  top: document.body.scrollHeight, // Конец страницы
-                  behavior: "smooth",
-                });
-              });
-            }
           },
           onStateChange: function (event) {
             if (event.data === 0) {
@@ -349,12 +444,15 @@
           },
         },
       });
+
+      activePlayer = player;
     }
   }
 
   function initPage() {
     initClock();
     initScrollTrigger();
+    initKeyboardNav();
     setTimeout(initYouTube, 50);
   }
 
@@ -383,9 +481,7 @@
 
   async function navigateTo(url, push) {
     try {
-      const res = await fetch(url, { cache: "no-cache" });
-      if (!res.ok) throw new Error("fetch failed");
-      const text = await res.text();
+      const text = await fetchPageHtml(url);
       const doc = new DOMParser().parseFromString(text, "text/html");
 
       const newMain = doc.querySelector("main");
@@ -403,6 +499,7 @@
 
       await new Promise((r) => setTimeout(r, 240));
 
+      cleanupPage();
       currentMain.replaceWith(newMain);
 
       if (newTitle) document.title = newTitle.textContent;
@@ -427,11 +524,6 @@
       window.scrollTo(0, 0);
       initPage();
 
-      // 🔑 Применяем сохранённый язык к новому DOM
-      if (typeof window.applyCurrentLang === "function") {
-        window.applyCurrentLang();
-      }
-      // На всякий случай — событие для других слушателей
       window.dispatchEvent(new Event("route:changed"));
 
       requestAnimationFrame(() => {
@@ -445,6 +537,17 @@
       window.location.href = url;
     }
   }
+
+  function handlePrefetch(e) {
+    const a = e.target && e.target.closest ? e.target.closest("a") : null;
+    if (!isInternalLink(a)) return;
+    const href = a.getAttribute("href");
+    const url = new URL(href, window.location.href).href;
+    prefetchPage(url);
+  }
+
+  document.addEventListener("mouseover", handlePrefetch, { passive: true });
+  document.addEventListener("focusin", handlePrefetch, { passive: true });
 
   document.addEventListener("click", function (e) {
     if (e.defaultPrevented) return;

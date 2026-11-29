@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="robots" content="noindex, follow" />
+    <meta name="description" content="XD450 — 404. Page not found." />
+    <meta name="theme-color" content="#15141d" />
+    <title>XD450 — 404</title>
+    <link rel="icon" href="images/favicon.png" type="image/png" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Lora:wght@400;500&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="style.css" />
+    <script src="router.js" defer></script>
+    <script src="lang.js" defer></script>
+  </head>
+  <body>
+    <div class="scene" aria-hidden="true">
+      <video
+        class="scene__video"
+        autoplay
+        muted
+        loop
+        playsinline
+        poster="Backgrounf.png"
+      >
+        <source src="Backgrounf.png" type="video/webm" />
+        <source src="background.mp4" type="video/mp4" />
+      </video>
+      <div class="scene__grade"></div>
+    </div>
+
+    <main class="page page--notfound">
+      <section class="notfound" aria-labelledby="page-title">
+        <div class="notfound__card" data-reveal>
+          <div class="notfound__nav">
+            <a
+              class="notfound__back"
+              href="index.html"
+              data-en="← home"
+              data-ru="← главная"
+              >← home</a
+            >
+            <span
+              class="notfound__index"
+              data-en="404 / void"
+              data-ru="404 / пустота"
+              >404 / void</span
+            >
+          </div>
+
+          <p class="notfound__code" aria-hidden="true">404</p>
+
+          <h1
+            class="notfound__title"
+            id="page-title"
+            data-en="Nothing here yet."
+            data-ru="Здесь пока ничего нет."
+          >
+            Nothing here yet.
+          </h1>
+
+          <p
+            class="notfound__desc"
+            data-en="Either this page doesn't exist, or I'm still writing it somewhere in the background. Good catch though."
+            data-ru="Либо этой страницы не существует, либо я всё ещё пишу её где-то на фоне. Но попытка засчитана."
+          >
+            Either this page doesn't exist, or I'm still writing it somewhere in
+            the background. Good catch though.
+          </p>
+
+          <a
+            class="notfound__cta"
+            href="index.html"
+            data-en="return to safety →"
+            data-ru="вернуться на главную →"
+            >return to safety →</a
+          >
+        </div>
+      </section>
+    </main>
+
+    <button
+      class="lang-toggle"
+      id="lang-toggle"
+      type="button"
+      aria-label="Switch language"
+    >
+      RU
+    </button>
+  </body>
+</html>

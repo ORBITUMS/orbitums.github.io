@@ -36,7 +36,17 @@
   </head>
   <body>
     <div class="scene" aria-hidden="true">
-      <img class="scene__gif" src="background.gif" alt="" />
+      <video
+        class="scene__video"
+        autoplay
+        muted
+        loop
+        playsinline
+        poster="Backgrounf.png"
+      >
+        <source src="Backgrounf.png" type="video/webm" />
+        <source src="background.mp4" type="video/mp4" />
+      </video>
       <div class="scene__grade"></div>
     </div>
 

@@ -37,7 +37,17 @@
   </head>
   <body>
     <div class="scene" aria-hidden="true">
-      <img class="scene__gif" src="background.gif" alt="" />
+      <video
+        class="scene__video"
+        autoplay
+        muted
+        loop
+        playsinline
+        poster="Backgrounf.png"
+      >
+        <source src="Backgrounf.png" type="video/webm" />
+        <source src="background.mp4" type="video/mp4" />
+      </video>
       <div class="scene__grade"></div>
     </div>
 
@@ -82,7 +92,7 @@
               >
               <span
                 data-en="I read widely, play chess, and I'm always up for a good conversation about ideas."
-                data-ru="Я много читаю, играю в шахматы и всегда рад хорошему разговорам о разных идеях."
+                data-ru="Я много читаю, играю в шахматы и всегда рад хорошим разговорам о разных идеях."
                 >I read widely, play chess, and I'm always up for a good
                 conversation about ideas.</span
               >
@@ -168,7 +178,7 @@
                 >
                 <a
                   class="home__social-link"
-                  href="/resume/"
+                  href="404.html"
                   target="_blank"
                   rel="noreferrer noopener"
                   data-en="resume?"
