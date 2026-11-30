@@ -282,57 +282,6 @@
             if (avatar && !avatar.dataset.easterEgg) {
               avatar.dataset.easterEgg = "1";
 
-              function runGlitch() {
-                if (!isHacked) return;
-
-                const btns = document.querySelectorAll(".home__video-btn");
-                if (!btns.length) {
-                  stopGlitch(true);
-                  return;
-                }
-
-                const chars = [
-                  "#",
-                  "$",
-                  "%",
-                  "&",
-                  "*",
-                  "!",
-                  "?",
-                  "@",
-                  "^",
-                  "~",
-                  "<",
-                  ">",
-                  "|",
-                ];
-
-                btns.forEach((btn) => {
-                  if (!btn.dataset.originalHtml) {
-                    btn.dataset.originalHtml = btn.innerHTML;
-                  }
-                  const ch = chars[Math.floor(Math.random() * chars.length)];
-                  btn.innerHTML = `<span style="font-family: monospace; font-size: 20px;">${ch}</span>`;
-                  btn.classList.add("is-glitching");
-                });
-
-                glitchTimeout = setTimeout(() => {
-                  btns.forEach((btn) => {
-                    btn.classList.remove("is-glitching");
-                    if (btn.dataset.originalHtml) {
-                      btn.innerHTML = btn.dataset.originalHtml;
-                    }
-                  });
-
-                  if (isHacked) {
-                    glitchTimeout = setTimeout(
-                      runGlitch,
-                      1000 + Math.random() * 3000,
-                    );
-                  }
-                }, 500);
-              }
-
               avatar.addEventListener("click", () => {
                 if (avatar.classList.contains("is-swapping")) return;
 
@@ -355,7 +304,6 @@
                     hackedIndex = 0;
                     homePlayer.loadVideoById(validHackedVideos[hackedIndex]);
                   }
-                  runGlitch();
                 } else {
                   normalIndex = 0;
                   homePlayer.loadVideoById(normalVideos[normalIndex]);

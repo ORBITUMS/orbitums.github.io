@@ -821,27 +821,6 @@ span[data-en][data-ru] {
   box-shadow: 0 0 20px rgba(255, 255, 255, 0.38);
 }
 
-.home__video-btn.is-glitching {
-  border-color: rgba(255, 255, 255, 0.55);
-  color: #ffffff;
-  box-shadow: 0 0 14px rgba(255, 255, 255, 0.3);
-  text-shadow:
-    -2px 0 rgba(255, 255, 255, 0.8),
-    2px 0 rgba(200, 200, 215, 0.65);
-  animation: btn-glitch 0.22s steps(2, end) infinite;
-}
-
-@keyframes btn-glitch {
-  0% {
-    transform: skewX(-10deg) translateX(-1px);
-  }
-  50% {
-    transform: skewX(10deg) translateX(1px);
-  }
-  100% {
-    transform: skewX(0deg) translateX(0);
-  }
-}
 /* === Desktop Scroll Choreography === */
 @media (min-width: 901px) {
   .page,
